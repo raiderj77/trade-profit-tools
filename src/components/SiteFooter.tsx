@@ -13,6 +13,7 @@ export function SiteFooter() {
         <div className="footer-links">
           <Link href="/opportunities">Opportunity Lab</Link>
           <Link href="/privacy">Privacy</Link>
+          <Link href="/terms">Terms</Link>
           {siteConfig.business.contactEmail ? (
             <a href={`mailto:${siteConfig.business.contactEmail}`}>Contact</a>
           ) : null}
