@@ -410,7 +410,7 @@
   }
 
   .section-dark .section-heading p:not(.eyebrow),
-  .section-dark .price-grid > div > p:not(.eyebrow) {
+  .section-dark .price-grid > div:not(.price-card) > p:not(.eyebrow) {
     color: #c4cede;
   }
 
