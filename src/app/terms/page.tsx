@@ -66,6 +66,28 @@ export default function TermsPage() {
             is included before the deposit is applied to the project.
           </p>
 
+          <h2>Deposit refunds and cancellation</h2>
+          <p>
+            The {formatCurrency(siteConfig.offer.deposit)} deposit is
+            fully refundable at any time before work on your install
+            begins. Just ask, and it comes back in full.
+          </p>
+          <p>
+            Once work on your install begins, the deposit is
+            non-refundable. It reserves your build slot and covers the
+            initial work.
+          </p>
+          <p>
+            The remaining{" "}
+            {formatCurrency(
+              siteConfig.offer.totalPrice - siteConfig.offer.deposit,
+            )}{" "}
+            balance is due only when your calculator is delivered and
+            live. If delivery never happens, no balance is owed. If you
+            cancel after work has begun, the deposit is kept and no
+            balance is owed.
+          </p>
+
           <h2>Written agreement controls</h2>
           <p>
             Prices and package details on this site are summaries. Your
