@@ -11,6 +11,8 @@ import { LeadFormUnavailable } from "./LeadFormUnavailable";
 interface ContractorLeadFormProps {
   enabled: boolean;
   inputs: CalculatorInputs;
+  embedHostSlug?: string;
+  embedTest?: boolean;
 }
 
 interface FormState {
@@ -21,6 +23,8 @@ interface FormState {
 export function ContractorLeadForm({
   enabled,
   inputs,
+  embedHostSlug,
+  embedTest,
 }: ContractorLeadFormProps) {
   const startedAt = useRef(0);
   const [state, setState] = useState<FormState>({
@@ -40,27 +44,33 @@ export function ContractorLeadForm({
     setState({ status: "sending", message: "Sending your estimate..." });
 
     try {
-      const response = await fetch("/api/leads", {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
+      const response = await fetch(
+        embedHostSlug ? "/api/embed-leads" : "/api/leads",
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            intent: "contractor-results",
+            name: formData.get("name"),
+            email: formData.get("email"),
+            company: formData.get("company"),
+            phone: formData.get("phone"),
+            websiteUrl: "",
+            niches: "",
+            source: window.location.pathname,
+            consent: formData.get("consent") === "on",
+            website: formData.get("website"),
+            startedAt: startedAt.current,
+            metrics: inputs,
+            ...(embedHostSlug
+              ? { host: embedHostSlug, isTest: embedTest === true }
+              : {}),
+          }),
         },
-        body: JSON.stringify({
-          intent: "contractor-results",
-          name: formData.get("name"),
-          email: formData.get("email"),
-          company: formData.get("company"),
-          phone: formData.get("phone"),
-          websiteUrl: "",
-          niches: "",
-          source: window.location.pathname,
-          consent: formData.get("consent") === "on",
-          website: formData.get("website"),
-          startedAt: startedAt.current,
-          metrics: inputs,
-        }),
-      });
+      );
 
       const data = (await response.json().catch(() => ({}))) as {
         message?: string;
@@ -103,6 +113,12 @@ export function ContractorLeadForm({
           Send the numbers to {siteConfig.forms.recipientName}, who will review
           the assumptions and identify the first conversion gap to test.
         </p>
+        {embedHostSlug ? (
+          <p>
+            This embedded copy is placed by a partner site. Your submission is
+            shared with that site under the placement agreement.
+          </p>
+        ) : null}
       </div>
       <div className="form-grid">
         <label>

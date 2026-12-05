@@ -103,9 +103,15 @@ const initialInputs: CalculatorInputs = {
 
 interface LeadValueCalculatorProps {
   formsEnabled: boolean;
+  embedHostSlug?: string;
+  embedTest?: boolean;
 }
 
-export function LeadValueCalculator({ formsEnabled }: LeadValueCalculatorProps) {
+export function LeadValueCalculator({
+  formsEnabled,
+  embedHostSlug,
+  embedTest,
+}: LeadValueCalculatorProps) {
   const [inputs, setInputs] = useState<CalculatorInputs>(initialInputs);
   const results = useMemo(() => calculateLeadValue(inputs), [inputs]);
 
@@ -243,7 +249,12 @@ export function LeadValueCalculator({ formsEnabled }: LeadValueCalculatorProps) 
         </p>
       </section>
 
-      <ContractorLeadForm enabled={formsEnabled} inputs={inputs} />
+      <ContractorLeadForm
+        enabled={formsEnabled}
+        inputs={inputs}
+        embedHostSlug={embedHostSlug}
+        embedTest={embedTest}
+      />
     </div>
   );
 }

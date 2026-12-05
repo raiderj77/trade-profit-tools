@@ -32,6 +32,37 @@ Commercial package:
 
 This repository is intentionally not a multi-tenant SaaS product.
 
+## Placement embed program
+
+The calculator also runs as a free placement embed on partner sites, the
+digital form of a coin machine placed in someone else's shop:
+
+- Route: `/embed/lead-value?host=<slug>`. Only slugs on the allowlist in
+  `src/lib/embed-capture.mjs` render a working embed; framing is restricted
+  to the allowlisted origins in `next.config.ts` (keep the two in sync).
+- The embed is hosted here, on our domain, with Your Friendly Developer
+  branding. The host pastes one iframe line and pays nothing.
+- Leads captured through an embed are stored in the YFD hub database
+  (table `public.embed_leads`, row level security on, anon insert-only)
+  with the host slug attached, and shared with the host under the written
+  placement agreement. The host does not get source code, white-labeling,
+  formula customization, or exclusivity.
+- That boundary is what protects the paid offer above: a business that
+  wants its own brand, its own domain, and leads that go only to them
+  buys the $1,000 white-label install. The embed cannot give them any of
+  those, and it doubles as a live demo of the install's quality.
+- Capture is fail-closed: without `EMBED_CAPTURE_ENDPOINT` and
+  `EMBED_CAPTURE_KEY` set in the deployment environment, the embed form
+  shows as unavailable and submissions return 503. The embed adds no
+  database or account system to this product; the hub is an external
+  form destination, the same class as the Resend email destination.
+
+Host snippet (one line, after the host is allowlisted):
+
+```html
+<iframe src="https://calculator.yourfriendlydeveloper.com/embed/lead-value?host=HOST_SLUG" title="Lead value calculator" width="100%" height="1100" style="border:0" loading="lazy"></iframe>
+```
+
 ## Opportunity Lab
 
 Opportunity Lab publishes original briefs with:
