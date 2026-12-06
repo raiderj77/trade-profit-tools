@@ -51,6 +51,17 @@ digital form of a coin machine placed in someone else's shop:
   wants its own brand, its own domain, and leads that go only to them
   buys the $1,000 white-label install. The embed cannot give them any of
   those, and it doubles as a live demo of the install's quality.
+- Lead routing (the Pinball Partners share): the host receives 25% of
+  the leads its embed generates, counted per calendar month
+  (America/Los_Angeles). Monthly ordinals 1, 5, 9, ... are the host's:
+  the hub's `insert_embed_lead` function assigns the ordinal at store
+  time (the anon key is insert-only and cannot count), marks the row
+  `routed_to_host`, and the API emails the full lead record to the
+  host's `notificationEmail` from the allowlist (falling back to
+  `LEAD_TO_EMAIL` when unset, which is how the `yfd` self-host works).
+  Routing delivery is best effort: a failed host email never fails the
+  visitor's submission, and the hub rows (host slug, monthly ordinal,
+  routed flag) are the audit trail.
 - Capture is fail-closed: without `EMBED_CAPTURE_ENDPOINT` and
   `EMBED_CAPTURE_KEY` set in the deployment environment, the embed form
   shows as unavailable and submissions return 503. The embed adds no

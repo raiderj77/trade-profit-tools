@@ -7,6 +7,15 @@
 // key held in environment variables). This module is the single source of
 // truth for which hosts may embed the calculator; next.config.ts mirrors the
 // framing origins for the embed route and must be kept in sync with it.
+//
+// Lead routing (Pinball Partners share, decided 2026-12-05): the host
+// receives 25% of the leads its embed generates, counted per calendar month
+// (America/Los_Angeles) per host. The monthly ordinals 1, 5, 9, ... (every
+// 4th lead counting from 1, so the first lead each month goes to the host)
+// are the host's. The ordinal is assigned inside the hub by the
+// insert_embed_lead database function at store time, because the anon key
+// is insert-only and cannot count rows; the function returns the ordinal
+// and the routed flag, and the stored row carries both as the audit trail.
 
 const EMBED_HOSTS = [
   {
@@ -16,6 +25,11 @@ const EMBED_HOSTS = [
       "https://yourfriendlydeveloper.com",
       "https://www.yourfriendlydeveloper.com",
     ],
+    // Our own self-host has no separate inbox: routed leads fall back to
+    // the standard lead notification destination (LEAD_TO_EMAIL), the same
+    // address our own embed notifications already use. An outside host is
+    // not launchable for share purposes until its own address is set here.
+    notificationEmail: null,
   },
 ];
 
@@ -57,6 +71,38 @@ function embedFormsEnabled(environment) {
   );
 }
 
+function isRoutedOrdinal(ordinal) {
+  return Number.isInteger(ordinal) && ordinal >= 1 && ordinal % 4 === 1;
+}
+
+function getHostNotificationEmail(host, environment) {
+  if (!host) {
+    return null;
+  }
+
+  if (
+    typeof host.notificationEmail === "string" &&
+    host.notificationEmail.trim()
+  ) {
+    return host.notificationEmail.trim();
+  }
+
+  return environment.LEAD_TO_EMAIL || null;
+}
+
+function embedRoutingEndpoint(endpoint) {
+  if (typeof endpoint !== "string") {
+    return null;
+  }
+
+  const trimmed = endpoint.replace(/\/+$/, "");
+  if (!trimmed.endsWith("/embed_leads")) {
+    return null;
+  }
+
+  return `${trimmed.slice(0, -"/embed_leads".length)}/rpc/insert_embed_lead`;
+}
+
 function buildEmbedLeadRow({ host, lead, results, isTest }) {
   return {
     host_slug: host.slug,
@@ -75,19 +121,48 @@ function buildEmbedLeadRow({ host, lead, results, isTest }) {
 }
 
 async function insertEmbedLead(environment, row, fetchImpl = fetch) {
-  const response = await fetchImpl(environment.EMBED_CAPTURE_ENDPOINT, {
-    method: "POST",
-    headers: {
-      apikey: environment.EMBED_CAPTURE_KEY,
-      Authorization: `Bearer ${environment.EMBED_CAPTURE_KEY}`,
-      "Content-Type": "application/json",
-      Prefer: "return=minimal",
-    },
-    body: JSON.stringify(row),
-    signal: AbortSignal.timeout(10_000),
-  });
+  const rpcUrl = embedRoutingEndpoint(environment.EMBED_CAPTURE_ENDPOINT);
+  if (!rpcUrl) {
+    return { stored: false, ordinal: null, routed: false };
+  }
 
-  return response.ok;
+  let response;
+  try {
+    response = await fetchImpl(rpcUrl, {
+      method: "POST",
+      headers: {
+        apikey: environment.EMBED_CAPTURE_KEY,
+        Authorization: `Bearer ${environment.EMBED_CAPTURE_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ row_data: row }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return { stored: false, ordinal: null, routed: false };
+  }
+
+  if (!response.ok) {
+    return { stored: false, ordinal: null, routed: false };
+  }
+
+  // The row is stored at this point. Reading the ordinal back is best
+  // effort: an unparseable response must not turn a stored lead into a
+  // failed submission.
+  let ordinal = null;
+  let routed = false;
+  try {
+    const payload = await response.json();
+    const record = Array.isArray(payload) ? payload[0] : payload;
+    if (record && Number.isInteger(record.monthly_ordinal)) {
+      ordinal = record.monthly_ordinal;
+      routed = record.routed_to_host === true;
+    }
+  } catch {
+    // Stored; ordinal unknown to this process, the hub row carries it.
+  }
+
+  return { stored: true, ordinal, routed };
 }
 
 export {
@@ -96,6 +171,9 @@ export {
   embedCaptureConfigured,
   embedFormsEnabled,
   embedFrameAncestors,
+  embedRoutingEndpoint,
   getEmbedHost,
+  getHostNotificationEmail,
   insertEmbedLead,
+  isRoutedOrdinal,
 };

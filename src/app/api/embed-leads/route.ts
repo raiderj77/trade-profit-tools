@@ -4,6 +4,7 @@ import {
   buildEmbedLeadRow,
   embedCaptureConfigured,
   getEmbedHost,
+  getHostNotificationEmail,
   insertEmbedLead,
 } from "@/lib/embed-capture.mjs";
 import {
@@ -131,22 +132,21 @@ export async function POST(request: Request) {
   const results = calculateLeadValue(lead.metrics);
   const row = buildEmbedLeadRow({ host, lead, results, isTest });
 
-  let stored: boolean;
+  let storeResult: { stored: boolean; ordinal: number | null; routed: boolean };
   try {
-    stored = await insertEmbedLead(process.env, row);
+    storeResult = await insertEmbedLead(process.env, row);
   } catch {
     return json("The submission could not be stored. Please try again.", 502);
   }
 
-  if (!stored) {
+  if (!storeResult.stored) {
     return json("The submission could not be stored. Please try again.", 502);
   }
 
   // Best-effort notification. The hub row above is the record; an email
   // failure never fails a submission that is already stored.
   if (emailDeliveryConfigured(process.env)) {
-    try {
-      const text = [
+    const leadText = [
         `Form: embed-lead (${host.slug})`,
         `Host: ${host.name}`,
         `Test lead: ${isTest ? "yes" : "no"}`,
@@ -157,6 +157,8 @@ export async function POST(request: Request) {
         `Website: ${lead.websiteUrl || "Not provided"}`,
         `Niches: ${lead.niches || "Not provided"}`,
         `Source: ${lead.source || "Unknown"}`,
+        `Monthly lead number for this host: ${storeResult.ordinal ?? "unknown"}`,
+        `Routed to host (25% share): ${storeResult.routed ? "yes" : "no"}`,
         "",
         "Calculator inputs",
         formatNumberRecord(lead.metrics),
@@ -165,6 +167,7 @@ export async function POST(request: Request) {
         formatNumberRecord(results),
       ].join("\n");
 
+    try {
       await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -176,7 +179,7 @@ export async function POST(request: Request) {
           from: process.env.LEAD_FROM_EMAIL,
           to: [process.env.LEAD_TO_EMAIL],
           subject: `Embed lead (${host.slug}) from ${lead.company}`,
-          text,
+          text: leadText,
           reply_to: lead.email,
           tags: [{ name: "form_type", value: "embed" }],
         }),
@@ -184,6 +187,45 @@ export async function POST(request: Request) {
       });
     } catch {
       // Notification is best effort only; the lead is stored.
+    }
+
+    // Pinball Partners routing: a routed lead also goes to the host as a
+    // full contact record. Best effort, like our own notification: a
+    // delivery failure is logged, never surfaced to the visitor, and the
+    // lead stays stored and counted either way.
+    if (storeResult.routed) {
+      const hostEmail = getHostNotificationEmail(host, process.env);
+      if (!hostEmail) {
+        console.error(
+          `Embed lead routing skipped: no notification email for host ${host.slug}.`,
+        );
+      } else {
+        try {
+          await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+              "Content-Type": "application/json",
+              "Idempotency-Key": `${createSubmissionKey(lead)}-host`,
+            },
+            body: JSON.stringify({
+              from: process.env.LEAD_FROM_EMAIL,
+              to: [hostEmail],
+              subject: `Pinball Partners lead for ${host.name} from ${lead.company}`,
+              text: [
+                `This lead is ${host.name}'s under the Pinball Partners 25% share: lead number ${storeResult.ordinal ?? "unknown"} for this host this month.`,
+                "",
+                leadText,
+              ].join("\n"),
+              reply_to: lead.email,
+              tags: [{ name: "form_type", value: "embed_host_share" }],
+            }),
+            signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
+          });
+        } catch (error) {
+          console.error("Embed lead routing email failed:", error);
+        }
+      }
     }
   }
 

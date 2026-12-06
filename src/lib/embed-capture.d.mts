@@ -6,6 +6,7 @@ export interface EmbedHost {
   slug: string;
   name: string;
   origins: string[];
+  notificationEmail: string | null;
 }
 
 export interface EmbedLead {
@@ -35,12 +36,26 @@ export interface EmbedLeadRow {
   source: string;
 }
 
+export interface EmbedStoreResult {
+  stored: boolean;
+  ordinal: number | null;
+  routed: boolean;
+}
+
 export const EMBED_HOSTS: readonly EmbedHost[];
 
 export function getEmbedHost(value: unknown): EmbedHost | null;
 export function embedFrameAncestors(): string;
 export function embedCaptureConfigured(environment: Environment): boolean;
 export function embedFormsEnabled(environment: Environment): boolean;
+export function isRoutedOrdinal(ordinal: unknown): boolean;
+export function getHostNotificationEmail(
+  host: EmbedHost | null,
+  environment: Environment,
+): string | null;
+export function embedRoutingEndpoint(
+  endpoint: string | undefined,
+): string | null;
 export function buildEmbedLeadRow(args: {
   host: EmbedHost;
   lead: EmbedLead;
@@ -51,4 +66,4 @@ export function insertEmbedLead(
   environment: Environment,
   row: EmbedLeadRow,
   fetchImpl?: typeof fetch,
-): Promise<boolean>;
+): Promise<EmbedStoreResult>;
